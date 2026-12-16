@@ -696,6 +696,21 @@ function bindCharts() {
 }
 
 /* ================= Дії ================= */
+function addProgramTemplates(p) {
+  for (const pt of p.templates) db.templates.push({ id: uid(), programId: p.id, name: pt.name, items: pt.items.map(([exId, n, r, w = 0]) => ({ id: uid(), exId, sets: Array.from({ length: n }, () => ({ w, r })) })) });
+}
+// Готові програми додаються в «Мої шаблони» один раз; якщо користувач їх видалить — більше не повертаються.
+function seedPrograms() {
+  db.seeded = db.seeded || [];
+  let changed = false;
+  for (const p of PROGRAMS) {
+    if (db.seeded.includes(p.id)) continue;
+    if (!db.templates.some(t => t.programId === p.id)) addProgramTemplates(p);
+    db.seeded.push(p.id); changed = true;
+  }
+  if (changed) save();
+}
+
 function createWorkout(tplId, date) {
   const t = tplId ? getT(tplId) : null;
   const w = {
@@ -773,7 +788,10 @@ function saveConfig() {
     const it = c.items.find(i => i.id === v.itemId);
     if (it) it.sets = sets.map((s, i) => isW ? { ...s, done: !!(it.sets[i] && it.sets[i].done) || !!c.finishedAt } : s);
   } else {
-    c.items.push({ id: uid(), exId: v.exId, sets: isW ? sets.map(s => ({ ...s, done: !!c.finishedAt })) : sets });
+    // Прес лишається в кінці: нова вправа (якщо це не прес) стає перед ним.
+    let at = c.items.length;
+    if (getEx(v.exId).group !== 'Прес') while (at > 0 && getEx(c.items[at - 1].exId).group === 'Прес') at--;
+    c.items.splice(at, 0, { id: uid(), exId: v.exId, sets: isW ? sets.map(s => ({ ...s, done: !!c.finishedAt })) : sets });
   }
   save();
   closeSheets();
@@ -912,7 +930,7 @@ const A = {
   addProgram: async el => {
     const p = PROGRAMS.find(x => x.id === el.dataset.id); if (!p) return;
     if (db.templates.some(t => t.programId === p.id) && !await confirmDlg('Додати ще раз?', 'Шаблони цієї програми вже є у вас. Додати ще одну копію?', 'Додати')) return;
-    for (const pt of p.templates) db.templates.push({ id: uid(), programId: p.id, name: pt.name, items: pt.items.map(([exId, n, r, w = 0]) => ({ id: uid(), exId, sets: Array.from({ length: n }, () => ({ w, r })) })) });
+    addProgramTemplates(p);
     save(); render(); toast(`Додано шаблонів: ${p.templates.length}`);
   },
   progM: el => { ui.progM = el.dataset.k; render(); },
@@ -1078,6 +1096,7 @@ document.addEventListener('visibilitychange', () => { syncWake(); tick(); });
 
 /* ================= Старт ================= */
 history.replaceState({ n: 0 }, '');
+seedPrograms();
 buildTimerBar();
 render();
 setInterval(tick, 250);

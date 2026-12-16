@@ -1,5 +1,5 @@
 // Офлайн-кеш застосунку. Змініть VERSION після оновлення файлів.
-const VERSION = 'trenlog-v2';
+const VERSION = 'trenlog-v3';
 const FILES = ['./', 'index.html', 'styles.css', 'data.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
