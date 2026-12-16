@@ -30,8 +30,10 @@ function fIK(root, tgt, l1, l2, bend) {
 const fRot = (v, deg) => { const len = Math.hypot(v[0], v[1]); const a = Math.atan2(v[0], v[1]) * 180 / Math.PI + deg; return fDir(a).map(c => c * len); };
 
 /* --- поза → кути --- */
-function fResolve(p, front) {
-  const r = { x: p.x, y: p.y, tor: p.tor ?? 180, sho: p.sho ?? 3, aL: p.aL ?? 1, aL2: p.aL2 ?? p.aL ?? 1, lth: p.lth ?? FIGL.th };
+function fResolve(p, front, noFloor) {
+  const r = { x: p.x, y: p.y, tor: p.tor ?? 180, sho: p.sho ?? 3, lth: p.lth ?? FIGL.th };
+  const aL = p.aL ?? 1, aL2 = p.aL2 ?? aL;
+  r.uL = p.uL ?? aL; r.fL = p.fL ?? aL; r.uL2 = p.uL2 ?? p.uL ?? aL2; r.fL2 = p.fL2 ?? p.fL ?? aL2;
   r.hd = p.hd ?? r.tor;
   const hip = [p.x, p.y];
   const neck = fAdd(hip, r.tor, FIGL.tor);
@@ -39,7 +41,7 @@ function fResolve(p, front) {
   const off = front ? 13 : 0, hoff = front ? 8 : 0;
   const Sn = [S[0] + off, S[1]], Sf = [S[0] - off, S[1]];
   const Hn = [hip[0] + hoff, hip[1]], Hf = [hip[0] - hoff, hip[1]];
-  const L1 = FIGL.ua * r.aL, L2 = FIGL.fa * r.aL, L1f = FIGL.ua * r.aL2, L2f = FIGL.fa * r.aL2;
+  const L1 = FIGL.ua * r.uL, L2 = FIGL.fa * r.fL, L1f = FIGL.ua * r.uL2, L2f = FIGL.fa * r.fL2;
   const arm = (root, l1, l2, ua, fa, uaR, faR, H, Hrel, eb) => {
     if (ua != null) return [ua, fa ?? ua];
     if (uaR != null) return [r.tor + uaR, r.tor + (faR ?? uaR)];
@@ -60,8 +62,15 @@ function fResolve(p, front) {
   if (p.th2 != null || p.F2) [r.th2, r.sh2] = leg(Hf, p.th2, p.sh2, p.F2, p.kb2 ?? p.kb);
   else if (front) { r.th2 = -r.th; r.sh2 = -r.sh; }
   else { r.th2 = r.th; r.sh2 = r.sh; }
-  r.ft = p.ft ?? (front ? 35 : 90);
-  r.ft2 = p.ft2 ?? (front ? -r.ft : r.ft);
+  const nrm = a => ((a % 360) + 540) % 360 - 180;
+  const footFor = (P0, th, sh, ft, ftR) => {
+    if (ft != null) return ft;
+    if (ftR != null) return sh + ftR;
+    const ay = P0[1] + r.lth * Math.cos(th * Math.PI / 180) + FIGL.sh * Math.cos(sh * Math.PI / 180);
+    return !noFloor && ay >= FLOOR - 10 && Math.abs(nrm(sh)) < 50 ? 90 : sh + 90;
+  };
+  if (front) { r.ft = p.ft ?? 35; r.ft2 = p.ft2 ?? -r.ft; }
+  else { r.ft = footFor(Hn, r.th, r.sh, p.ft, p.ftR); r.ft2 = footFor(Hf, r.th2, r.sh2, p.ft2, p.ftR2 ?? p.ftR); }
   r.hn = p.hn; r.hn2 = p.hn2 ?? p.hn;
   if (p.rope != null) r.rope = p.rope;
   return r;
@@ -88,8 +97,8 @@ function fJoints(r, front) {
   const off = front ? 13 : 0, hoff = front ? 8 : 0;
   J.S = [S[0] + off, S[1]]; J.S2 = [S[0] - off, S[1]];
   J.P = [r.x + hoff, r.y]; J.P2 = [r.x - hoff, r.y];
-  J.E = fAdd(J.S, r.ua, FIGL.ua * r.aL); J.H = fAdd(J.E, r.fa, FIGL.fa * r.aL);
-  J.E2 = fAdd(J.S2, r.ua2, FIGL.ua * r.aL2); J.H2 = fAdd(J.E2, r.fa2, FIGL.fa * r.aL2);
+  J.E = fAdd(J.S, r.ua, FIGL.ua * r.uL); J.H = fAdd(J.E, r.fa, FIGL.fa * r.fL);
+  J.E2 = fAdd(J.S2, r.ua2, FIGL.ua * r.uL2); J.H2 = fAdd(J.E2, r.fa2, FIGL.fa * r.fL2);
   J.HE = r.hn != null ? fAdd(J.H, r.hn, FIGL.hn) : J.H;
   J.HE2 = r.hn2 != null ? fAdd(J.H2, r.hn2, FIGL.hn) : J.H2;
   J.K = fAdd(J.P, r.th, r.lth); J.A = fAdd(J.K, r.sh, FIGL.sh); J.T = fAdd(J.A, r.ft, FIGL.ft);
@@ -116,7 +125,8 @@ function fEq(e, J, front, r) {
     case 'wheel': return `<circle class="eq-ring" cx="${fN(x)}" cy="${fN(y)}" r="10"/><circle class="eq-fill" cx="${fN(x)}" cy="${fN(y)}" r="2.5"/>`;
     case 'pad': return `<circle class="pad" cx="${fN(x)}" cy="${fN(y)}" r="${e.r || 6}"/>`;
     case 'vpad': return `<rect class="pad" x="${fN(x - 4)}" y="${fN(y - 13)}" width="8" height="26" rx="3"/>`;
-    case 'plat': { const d = fDir(e.ang || 45), l = 22; return `<path class="eq-line wide" d="M${fN(x - d[0] * l)},${fN(y - d[1] * l)}L${fN(x + d[0] * l)},${fN(y + d[1] * l)}"/>`; }
+    case 'plat': if (e.foot) { const a = fAng(J.A, J.T), d = fDir(a), n = fDir(a + 90), m = [(J.A[0] + J.T[0]) / 2 - n[0] * 5, (J.A[1] + J.T[1]) / 2 - n[1] * 5]; return `<path class="eq-line wide" d="M${fN(m[0] - d[0] * 22)},${fN(m[1] - d[1] * 22)}L${fN(m[0] + d[0] * 22)},${fN(m[1] + d[1] * 22)}"/>`; } { const d = fDir(e.ang || 45), l = 22; return `<path class="eq-line wide" d="M${fN(x - d[0] * l)},${fN(y - d[1] * l)}L${fN(x + d[0] * l)},${fN(y + d[1] * l)}"/>`; }
+    case 'hbar': return `<path class="eq-line wide" d="M${fN(Math.min(J.H[0], J.H2[0]) - 18)},${fN(J.H[1])}H${fN(Math.max(J.H[0], J.H2[0]) + 18)}"/>`;
     case 'seat': return `<rect class="pad" x="${fN(x - 14)}" y="${fN(y + 4)}" width="28" height="7" rx="3"/>`;
     case 'ropeArc': return `<path class="eq-line thin" d="M${fN(J.H[0])},${fN(J.H[1])}Q${fN(e.cx)},${fN(r && r.rope != null ? r.rope : e.cy)} ${fN(J.H2[0])},${fN(J.H2[1])}"/>`;
     default: return '';
@@ -174,12 +184,12 @@ const LB = { x: 112, y: 146, tor: 270, hd: 270, F: [158, 186] };
 const LYF = { x: 115, y: 181, tor: 270, hd: 270, F: [160, 186] };
 const INC = { x: 118, y: 148, tor: 228, hd: 228, F: [152, 186] };
 const BENT = { x: 84, y: 112, tor: 118, hd: 122, F: [96, 186] };
-const HANG = { x: 100, y: 119, tor: 180, H: [100, 22], F: [86, 178] };
+const HANG = { x: 100, y: 119, tor: 182, H: [108, 22], F: [86, 178] };
 const PUSHUP = { x: 100, y: 150, tor: 112, hd: 112, H: [145, 186], F: [28, 176], ft: 10 };
 const PLANK = { x: 101, y: 166, tor: 103, hd: 100, F: [25, 183], ua: 0, fa: 90, ft: 0 };
-const FS = { x: 100, y: 140, tor: 180, th: 12, sh: 4, lth: 12 };      // фронтально, сидячи
+const FS = { x: 100, y: 140, tor: 180, th: 35, sh: 4, lth: 14 };      // фронтально, сидячи
 const FST = { x: 100, y: 108, tor: 180, F: [104, 186] };                // фронтально, стоячи
-const HEADHANDS = { Hrel: [-8, -9], eb: -1 };
+const HEADHANDS = { uaR: -20, faR: 74, uL: 0.4, fL: 0.56 };
 
 const W = (...o) => Object.assign({}, ...o);
 
@@ -189,16 +199,16 @@ const FIG_PATTERNS = {
   incline: { a: W(INC, { H: [84, 66] }), b: W(INC, { H: [100, 110] }), props: [prc(98, 155, 46, 7, 3), pl(112, 156, 74, 122, 8), pl(121, 162, 121, FLOOR, 4), pl(84, 132, 70, FLOOR, 4)], eq: [{ at: 'H', t: 'bar' }], tip: 'Лава під кутом 30–45°. Опускайте вагу до верху грудей і вичавлюйте вгору.' },
   decline: { a: { x: 120, y: 140, tor: 292, hd: 292, F: [152, 164], H: [78, 104] }, b: { x: 120, y: 140, tor: 292, hd: 292, F: [152, 164], H: [92, 148] }, props: [pl(52, 176, 132, 146, 8), pl(70, 170, 70, FLOOR, 4), pl(122, 152, 122, FLOOR, 4), pci(150, 160, 6, true)], eq: [{ at: 'H', t: 'bar' }], tip: 'Ноги зафіксовані валиком. Опускайте штангу до низу грудей.' },
   chestpress: { a: W(SEAT, { H: [112, 106] }), b: W(SEAT, { H: [143, 106] }), props: fSeat(), eq: [{ at: 'H', t: 'handle' }], tip: 'Спина притиснута до спинки. Вичавлюйте рукоятки вперед, не випрямляючи лікті до кінця.' },
-  fly: { a: W(LB, { H: [67, 94] }), b: W(LB, { H: [72, 154], eb: 1 }), props: fBench(36, 138, 151), eq: [{ at: 'H', t: 'db' }], tip: 'Руки розводяться в сторони по дузі, лікті злегка зігнуті. Відчуйте розтягнення грудей.' },
+  fly: { a: W(LB, { H: [67, 94] }), b: W(LB, { H: [72, 150], eb: 1, aL: 0.85 }), props: fBench(36, 138, 151), eq: [{ at: 'H', t: 'db' }], tip: 'Руки розводяться в сторони по дузі, лікті злегка зігнуті. Відчуйте розтягнення грудей.' },
   pullover: { a: W(LB, { H: [67, 94] }), b: W(LB, { H: [18, 138] }), props: fBench(36, 138, 151), eq: [{ at: 'H', t: 'db' }], tip: 'Руки майже прямі. Опускайте гантель за голову, доки не відчуєте розтягнення.' },
-  pecdeck: { v: 'front', a: W(FS, { ua: 90, fa: 180 }), b: W(FS, { ua: 250, fa: 180, aL: 0.5 }), props: [prc(76, 146, 48, 7, 3), prc(88, 66, 24, 80, 4)], eq: [{ at: 'H', t: 'vpad' }], tip: 'Лікті на рівні плечей. Зводьте руки перед грудьми, повільно повертайте назад.' },
+  pecdeck: { v: 'front', a: W(FS, { ua: 90, fa: 180 }), b: W(FS, { ua: 262, fa: 180, uL: 0.3, fL: 1 }), props: [prc(76, 146, 48, 7, 3), prc(88, 66, 24, 80, 4)], eq: [{ at: 'H', t: 'vpad' }], tip: 'Лікті на рівні плечей. Зводьте руки перед грудьми, повільно повертайте назад.' },
   rpecdeck: { v: 'front', a: W(FS, { H: [104, 96], eb: 1, aL: 0.75 }), b: W(FS, { ua: 90, fa: 90 }), props: [prc(76, 146, 48, 7, 3), prc(88, 66, 24, 80, 4)], eq: [{ at: 'H', t: 'handle' }], tip: 'Обличчям до тренажера. Розводьте прямі руки назад за рахунок задньої дельти.' },
   crossover: { v: 'front', a: W(FST, { H: [160, 36] }), b: W(FST, { H: [106, 118] }), props: [...fTower(188), ...fTower(12)], cable: [{ from: [188, 24] }], eq: [{ at: 'H', t: 'handle' }], tip: 'Корпус трохи нахилений. Зводьте руки вниз-перед собою по дузі, лікті злегка зігнуті.' },
   pushup: { a: W(PUSHUP), b: { x: 100, y: 167, tor: 100, hd: 100, H: [145, 186], F: [28, 177], ft: 10 }, tip: 'Тіло — пряма лінія від голови до п’ят. Опускайтесь, доки груди майже не торкнуться підлоги.' },
-  dips: { a: { x: 92, y: 110, tor: 162, hd: 165, H: [106, 117], F: [74, 168] }, b: { x: 86, y: 140, tor: 155, hd: 160, H: [106, 117], F: [68, 198] }, noFloor: true, props: [pl(70, 122, 150, 122, 5), pl(140, 122, 140, 200, 4)], tip: 'Опускайтесь до кута в ліктях ~90°. Нахил корпусу вперед — більше на груди, рівно — на трицепс.' },
-  pullup: { a: W(HANG), b: { x: 100, y: 88, tor: 180, H: [100, 22], F: [86, 148] }, noFloor: true, props: fBar(), tip: 'Тягніться грудьми до перекладини, лікті ведіть вниз. Опускайтесь повільно до прямих рук.' },
+  dips: { a: { x: 92, y: 110, tor: 162, hd: 165, H: [106, 117], F: [70, 150] }, b: { x: 88, y: 134, tor: 156, hd: 160, H: [106, 117], F: [64, 176] }, noFloor: true, props: [pl(70, 122, 150, 122, 5), pl(140, 122, 140, 200, 4)], tip: 'Опускайтесь до кута в ліктях ~90°. Нахил корпусу вперед — більше на груди, рівно — на трицепс.' },
+  pullup: { a: W(HANG), b: { x: 100, y: 84, tor: 186, hd: 180, H: [108, 22], uL: 0.6, F: [84, 146] }, noFloor: true, props: fBar(), tip: 'Тягніться грудьми до перекладини, лікті ведіть вниз. Опускайтесь повільно до прямих рук.' },
   hang: { a: W(HANG), b: W(HANG, { F: [92, 180] }), noFloor: true, props: fBar(), tip: 'Просто висіть на прямих руках, плечі активні. Тримайте час.' },
-  pulldown: { a: W(SEAT, { H: [97, 52] }), b: W(SEAT, { tor: 190, hd: 185, H: [104, 98] }), props: [...fSeat(92, false), prc(112, 134, 24, 8, 3)], cable: [{ from: [100, 6] }], eq: [{ at: 'H', t: 'handle' }], tip: 'Тягніть рукоять до верху грудей, лікті вниз і назад. Не розгойдуйтесь.' },
+  pulldown: { a: W(SEAT, { H: [103, 52] }), b: W(SEAT, { tor: 190, hd: 185, H: [104, 98] }), props: [...fSeat(92, false), prc(112, 134, 24, 8, 3)], cable: [{ from: [100, 6] }], eq: [{ at: 'H', t: 'handle' }], tip: 'Тягніть рукоять до верху грудей, лікті вниз і назад. Не розгойдуйтесь.' },
   seatrow: { a: { x: 70, y: 168, tor: 165, hd: 170, F: [142, 176], H: [138, 140] }, b: { x: 70, y: 168, tor: 185, hd: 182, F: [142, 176], H: [94, 148] }, props: [prc(44, 174, 54, 6, 3), pl(150, 160, 150, FLOOR, 6)], cable: [{ from: [186, 146] }], eq: [{ at: 'H', t: 'handle' }], tip: 'Спина рівна. Тягніть рукоять до живота, зводячи лопатки.' },
   row: { a: W(BENT, { ua: 0, fa: 0 }), b: W(BENT, { H: [100, 118], eb: 1 }), eq: [{ at: 'H', t: 'bar' }], tip: 'Нахил ~45°, спина рівна. Тягніть вагу до живота, лікті вздовж тулуба.' },
   straightpd: { a: { x: 100, y: 110, tor: 168, hd: 170, F: [100, 186], ua: 140, fa: 140 }, b: { x: 100, y: 110, tor: 168, hd: 170, F: [100, 186], ua: 12, fa: 12 }, props: fTower(178), cable: [{ from: [178, 22] }], eq: [{ at: 'H', t: 'handle' }], tip: 'Руки прямі. Опускайте рукоять дугою до стегон за рахунок спини.' },
@@ -210,26 +220,26 @@ const FIG_PATTERNS = {
   pressSeat: { a: W(SEAT, { H: [101, 100] }), b: W(SEAT, { H: [93, 52] }), props: fSeat(), eq: [{ at: 'H', t: 'db' }], tip: 'Спина притиснута. Вичавлюйте вагу вгору, не б’ючи гантелями одна об одну.' },
   lateral: { v: 'front', a: W(FST, { ua: 10, fa: 12 }), b: W(FST, { ua: 88, fa: 92 }), eq: [{ at: 'H', t: 'db' }], tip: 'Лікті злегка зігнуті. Піднімайте руки в сторони до рівня плечей, не вище.' },
   frontRaise: { a: W(ST, { ua: 4, fa: 4 }), b: W(ST, { ua: 90, fa: 90 }), eq: [{ at: 'H', t: 'db' }], tip: 'Піднімайте руки перед собою до рівня плечей без ривка.' },
-  rearFly: { a: W(BENT, { tor: 104, hd: 110, ua: 0, fa: 0 }), b: W(BENT, { tor: 104, hd: 110, ua: 165, fa: 165, aL: 0.45 }), eq: [{ at: 'H', t: 'db' }], tip: 'Корпус майже паралельно підлозі. Розводьте руки в сторони, зводячи лопатки.' },
-  facepull: { a: W(ST, { ua: 95, fa: 95 }), b: W(ST, { H: [112, 52], eb: -1 }), props: fTower(180), cable: [{ from: [180, 56] }], eq: [{ at: 'H', t: 'rope' }], tip: 'Тягніть канат до обличчя, розводячи кінці, лікті високо.' },
-  upright: { a: W(ST, { H: [103, 115] }), b: W(ST, { H: [105, 64], eb: -1 }), eq: [{ at: 'H', t: 'bar' }], tip: 'Тягніть штангу вздовж тіла до грудей, лікті вище за кисті.' },
-  curl: { a: W(ST, { ua: 0, fa: 6 }), b: W(ST, { ua: -4, fa: 158 }), eq: [{ at: 'H', t: 'bar' }], tip: 'Лікті притиснуті до боків і не рухаються. Піднімайте вагу лише згинанням рук.' },
+  rearFly: { a: W(BENT, { tor: 104, hd: 110, ua: 0, fa: 0 }), b: W(BENT, { tor: 104, hd: 110, ua: 160, fa: 165, aL: 0.32 }), eq: [{ at: 'H', t: 'db' }], tip: 'Корпус майже паралельно підлозі. Розводьте руки в сторони, зводячи лопатки.' },
+  facepull: { v: 'front', a: W(FST, { ua: 84, fa: 84, aL: 0.32 }), b: W(FST, { ua: 92, fa: 178 }), eq: [{ at: 'H', t: 'rope' }], tip: 'Тягніть канат до обличчя, розводячи кінці, лікті високо.' },
+  upright: { v: 'front', a: W(FST, { ua: -6, fa: -8 }), b: W(FST, { ua: 122, fa: 302 }), eq: [{ at: 'H', t: 'hbar', mirror: false }], tip: 'Тягніть штангу вздовж тіла до грудей, лікті вище за кисті.' },
+  curl: { a: W(ST, { ua: 0, fa: 6 }), b: W(ST, { ua: 2, fa: 148 }), eq: [{ at: 'H', t: 'bar' }], tip: 'Лікті притиснуті до боків і не рухаються. Піднімайте вагу лише згинанням рук.' },
   preacher: { a: { x: 78, y: 149, tor: 172, th: 90, sh: 0, ua: 55, fa: 72 }, b: { x: 78, y: 149, tor: 172, th: 90, sh: 0, ua: 55, fa: 172 }, props: [...fSeat(78, false), pl(92, 120, 116, 138, 8), pl(116, 138, 116, FLOOR, 4)], eq: [{ at: 'H', t: 'ez' }], tip: 'Плече лежить на подушці. Не розгинайте руку до кінця внизу.' },
   concCurl: { a: { x: 80, y: 149, tor: 140, hd: 150, F: [132, 187], ua: 8, fa: 8 }, b: { x: 80, y: 149, tor: 140, hd: 150, F: [132, 187], ua: 8, fa: 168 }, props: fSeat(80, false), eq: [{ at: 'H', t: 'db' }], tip: 'Лікоть упирається у внутрішню частину стегна. Повільно піднімайте й опускайте.' },
-  inclineCurl: { a: W(INC, { ua: -4, fa: -4 }), b: W(INC, { ua: -4, fa: 160 }), props: [prc(98, 155, 46, 7, 3), pl(112, 156, 74, 122, 8), pl(121, 162, 121, FLOOR, 4), pl(84, 132, 70, FLOOR, 4)], eq: [{ at: 'H', t: 'db' }], tip: 'Руки висять вертикально, плечі не рухаються. Сильне розтягнення біцепса внизу.' },
+  inclineCurl: { a: W(INC, { ua: -4, fa: -4 }), b: W(INC, { ua: -4, fa: 144 }), props: [prc(98, 155, 46, 7, 3), pl(112, 156, 74, 122, 8), pl(121, 162, 121, FLOOR, 4), pl(84, 132, 70, FLOOR, 4)], eq: [{ at: 'H', t: 'db' }], tip: 'Руки висять вертикально, плечі не рухаються. Сильне розтягнення біцепса внизу.' },
   pushdown: { a: W(ST, { tor: 174, ua: 4, fa: 118 }), b: W(ST, { tor: 174, ua: 4, fa: 4 }), props: fTower(140), cable: [{ from: [140, 10] }], eq: [{ at: 'H', t: 'handle' }], tip: 'Лікті притиснуті до боків. Розгинайте руки до кінця, повертайте повільно.' },
   french: { a: W(LB, { ua: 195, fa: 285 }), b: W(LB, { ua: 195, fa: 188 }), props: fBench(36, 138, 151), eq: [{ at: 'H', t: 'ez' }], tip: 'Плечі нерухомі. Опускайте штангу до лоба чи за голову, згинаючи лише лікті.' },
-  ohExt: { a: W(SEAT, { ua: 188, fa: 12 }), b: W(SEAT, { ua: 188, fa: 184 }), props: fSeat(), eq: [{ at: 'H', t: 'db' }], tip: 'Лікті дивляться вгору й не розходяться. Опускайте гантель за голову.' },
+  ohExt: { a: W(SEAT, { ua: 186, fa: 334 }), b: W(SEAT, { ua: 188, fa: 184 }), props: fSeat(), eq: [{ at: 'H', t: 'db' }], tip: 'Лікті дивляться вгору й не розходяться. Опускайте гантель за голову.' },
   kickback: { a: { x: 84, y: 112, tor: 115, hd: 120, F: [96, 186], ua: 295, fa: 0 }, b: { x: 84, y: 112, tor: 115, hd: 120, F: [96, 186], ua: 295, fa: 295 }, eq: [{ at: 'H', t: 'db' }], tip: 'Плече паралельно підлозі й не рухається. Розгинайте руку назад до кінця.' },
-  benchDips: { a: { x: 86, y: 136, tor: 178, hd: 180, H: [74, 141], F: [165, 186] }, b: { x: 84, y: 165, tor: 176, hd: 178, H: [74, 141], F: [165, 186] }, props: fBench(26, 80, 141), tip: 'Руки на лаві позаду. Опускайтесь до кута в ліктях ~90° і вичавлюйтесь угору.' },
-  squat: { a: W(ST, { Hrel: [-7, 3] }), b: { x: 76, y: 150, tor: 142, hd: 152, F: [100, 186], Hrel: [-7, 3] }, eq: [{ at: 'S', t: 'bar', r: 12, dx: -11, dy: -2 }], tip: 'Ноги на ширині плечей, спина рівна. Присідайте до паралелі стегон з підлогою, коліна в напрямку носків.' },
-  frontSquat: { a: W(ST, { Hrel: [10, 0], eb: -1 }), b: { x: 80, y: 150, tor: 160, hd: 165, F: [100, 186], Hrel: [10, 0], eb: -1 }, eq: [{ at: 'S', t: 'bar', r: 12, dx: 12, dy: 0 }], tip: 'Штанга на передній частині плечей, лікті високо. Корпус максимально вертикальний.' },
+  benchDips: { a: { x: 86, y: 136, tor: 178, hd: 180, H: [74, 141], F: [165, 186] }, b: { x: 84, y: 156, tor: 173, hd: 176, H: [74, 141], F: [165, 186] }, props: fBench(26, 80, 141), tip: 'Руки на лаві позаду. Опускайтесь до кута в ліктях ~90° і вичавлюйтесь угору.' },
+  squat: { a: W(ST, { uaR: 155, faR: -52 }), b: { x: 76, y: 150, tor: 142, hd: 152, F: [100, 186], uaR: 155, faR: -52 }, eq: [{ at: 'S', t: 'bar', r: 12, dx: -11, dy: -2 }], tip: 'Ноги на ширині плечей, спина рівна. Присідайте до паралелі стегон з підлогою, коліна в напрямку носків.' },
+  frontSquat: { a: W(ST, { uaR: -85, faR: 60 }), b: { x: 80, y: 150, tor: 160, hd: 165, F: [100, 186], uaR: -85, faR: 60 }, eq: [{ at: 'S', t: 'bar', r: 12, dx: 12, dy: 0 }], tip: 'Штанга на передній частині плечей, лікті високо. Корпус максимально вертикальний.' },
   goblet: { a: W(ST, { Hrel: [11, 14], eb: 1 }), b: { x: 78, y: 150, tor: 155, hd: 160, F: [100, 186], Hrel: [11, 14], eb: 1 }, eq: [{ at: 'H', t: 'db', dy: -2 }], tip: 'Тримайте гантель біля грудей. Присідайте глибоко, лікті між колінами.' },
   bwSquat: { a: W(ST, { ua: 90, fa: 90 }), b: { x: 76, y: 150, tor: 145, hd: 150, F: [100, 186], ua: 90, fa: 90 }, tip: 'Руки перед собою для балансу. Присідайте до паралелі, п’яти на підлозі.' },
-  thruster: { a: { x: 80, y: 150, tor: 160, hd: 165, F: [100, 186], Hrel: [10, 0], eb: -1 }, b: W(ST, { Hrel: [0, -52] }), eq: [{ at: 'H', t: 'bar' }], tip: 'З присіду вибухово вставайте й одразу вичавлюйте штангу над головою.' },
-  legpress: { a: { x: 72, y: 160, tor: 238, hd: 230, F: [104, 124], H: [82, 172] }, b: { x: 72, y: 160, tor: 238, hd: 230, F: [128, 104], H: [82, 172] }, props: [pl(64, 168, 24, 143, 9), prc(58, 162, 34, 8, 3), pl(70, 170, 70, FLOOR, 4), pl(96, 176, 182, 92, 4)], eq: [{ at: 'A', t: 'plat', ang: 45, dx: 3, dy: -3 }], tip: 'Поперек притиснутий. Не випрямляйте коліна до кінця вгорі.' },
-  legpressCalf: { a: { x: 72, y: 160, tor: 238, hd: 230, F: [127, 105], H: [82, 172], ft: 150 }, b: { x: 72, y: 160, tor: 238, hd: 230, F: [127, 105], H: [82, 172], ft: 110 }, props: [pl(64, 168, 24, 143, 9), prc(58, 162, 34, 8, 3), pl(70, 170, 70, FLOOR, 4), pl(96, 176, 182, 92, 4)], eq: [{ at: 'T', t: 'plat', ang: 45 }], tip: 'Ноги прямі. Штовхайте платформу лише носками.' },
-  lunge: { a: { x: 98, y: 110, tor: 180, F: [121, 186], F2: [74, 186], ua: 0, fa: 0 }, b: { x: 96, y: 140, tor: 178, F: [124, 186], F2: [60, 186], kb2: -1, ua: 0, fa: 0 }, eq: [{ at: 'H', t: 'db' }], tip: 'Крок уперед, опускайтесь, доки заднє коліно майже не торкнеться підлоги. Корпус рівно.' },
+  thruster: { a: { x: 80, y: 150, tor: 160, hd: 165, F: [100, 186], uaR: -85, faR: 60 }, b: W(ST, { Hrel: [0, -52] }), eq: [{ at: 'H', t: 'bar' }], tip: 'З присіду вибухово вставайте й одразу вичавлюйте штангу над головою.' },
+  legpress: { a: { x: 72, y: 160, tor: 238, hd: 230, F: [114, 118], H: [82, 172], ft: 225 }, b: { x: 72, y: 160, tor: 238, hd: 230, F: [128, 104], H: [82, 172], ft: 225 }, props: [pl(64, 168, 24, 143, 9), prc(58, 162, 34, 8, 3), pl(70, 170, 70, FLOOR, 4), pl(96, 176, 182, 92, 4)], eq: [{ at: 'A', t: 'plat', foot: true }], tip: 'Поперек притиснутий. Не випрямляйте коліна до кінця вгорі.' },
+  legpressCalf: { a: { x: 72, y: 160, tor: 238, hd: 230, F: [127, 105], H: [82, 172], ft: 225 }, b: { x: 72, y: 160, tor: 238, hd: 230, F: [127, 105], H: [82, 172], ft: 188 }, props: [pl(64, 168, 24, 143, 9), prc(58, 162, 34, 8, 3), pl(70, 170, 70, FLOOR, 4), pl(96, 176, 182, 92, 4)], eq: [{ at: 'T', t: 'plat', ang: 45, dx: 3, dy: -3 }], tip: 'Ноги прямі. Штовхайте платформу лише носками.' },
+  lunge: { a: { x: 98, y: 110, tor: 180, F: [121, 186], F2: [74, 186], ua: 0, fa: 0 }, b: { x: 96, y: 140, tor: 178, F: [124, 186], F2: [58, 182], kb2: -1, ft2: 12, ua: 0, fa: 0 }, eq: [{ at: 'H', t: 'db' }], tip: 'Крок уперед, опускайтесь, доки заднє коліно майже не торкнеться підлоги. Корпус рівно.' },
   bulgarian: { a: { x: 100, y: 112, tor: 180, F: [122, 186], F2: [50, 150], kb2: -1, ft2: 300, ua: 0, fa: 0 }, b: { x: 98, y: 140, tor: 172, F: [124, 186], F2: [50, 150], kb2: -1, ft2: 300, ua: 0, fa: 0 }, props: fBench(28, 70, 152), eq: [{ at: 'H', t: 'db' }], tip: 'Задня нога на лаві. Опускайтесь прямо вниз, вага на передній нозі.' },
   stepup: { a: { x: 96, y: 112, tor: 172, F: [130, 146], F2: [94, 186], ua: 0, fa: 0 }, b: { x: 128, y: 68, tor: 180, F: [132, 146], F2: [116, 128], kb2: -1, ua: 0, fa: 0 }, props: [prc(112, 150, 60, 40, 3)], eq: [{ at: 'H', t: 'db' }], tip: 'Ставте всю стопу на платформу й піднімайтесь за рахунок передньої ноги.' },
   legExt: { a: W(SEAT, { sh: 2 }), b: W(SEAT, { sh: 84 }), props: fSeat(), eq: [{ at: 'A', t: 'pad', dx: 3, dy: -4 }], tip: 'Розгинайте ноги до кінця, затримайтесь на секунду вгорі.' },
@@ -238,31 +248,31 @@ const FIG_PATTERNS = {
   adductor: { v: 'front', a: W(FS, { th: 50, sh: 30 }), b: W(FS, { th: 8, sh: 2 }), props: [prc(76, 146, 48, 7, 3), prc(88, 70, 24, 76, 4)], eq: [{ at: 'K', t: 'vpad' }], tip: 'Зводьте ноги разом за рахунок внутрішньої поверхні стегон, повертайте повільно.' },
   abductor: { v: 'front', a: W(FS, { th: 8, sh: 2 }), b: W(FS, { th: 50, sh: 30 }), props: [prc(76, 146, 48, 7, 3), prc(88, 70, 24, 76, 4)], eq: [{ at: 'K', t: 'vpad' }], tip: 'Розводьте ноги в сторони за рахунок сідниць, затримайтесь у крайній точці.' },
   hipThrust: { a: { x: 92, y: 178, tor: 252, hd: 250, F: [134, 186], H: [92, 168] }, b: { x: 96, y: 138, tor: 268, hd: 260, F: [134, 186], H: [96, 132] }, props: fBench(20, 62, 146), eq: [{ at: 'hip', t: 'bar', dy: -9 }], tip: 'Лопатки на лаві. Піднімайте таз до прямої лінії «коліна — плечі», стискайте сідниці.' },
-  glute: { a: W(LYF, { ua: 90, fa: 90 }), b: { x: 110, y: 152, tor: 300, hd: 270, F: [152, 186], ua: 70, fa: 70 }, tip: 'П’яти близько до таза. Піднімайте таз, стискаючи сідниці, і опускайте.' },
+  glute: { a: W(LYF, { ua: 90, fa: 90 }), b: { x: 110, y: 152, tor: 300, hd: 270, F: [152, 186], ua: 84, fa: 92 }, tip: 'П’яти близько до таза. Піднімайте таз, стискаючи сідниці, і опускайте.' },
   cableKick: { a: { x: 100, y: 108, tor: 168, hd: 170, F: [102, 186], F2: [100, 186], H: [128, 96] }, b: { x: 100, y: 108, tor: 165, hd: 168, th: 318, sh: 318, F2: [100, 186], H: [128, 96] }, props: fTower(150), cable: [{ from: [150, 180], to: 'A' }], tip: 'Відводьте пряму ногу назад за рахунок сідниці, не прогинаючи поперек.' },
   calf: { a: W(ST, { ft: 90, ua: 0, fa: 0 }), b: W(ST, { y: 99, F: [100, 177], ft: 32, ua: 0, fa: 0 }), props: [prc(94, 186, 46, 4, 1)], eq: [{ at: 'H', t: 'db' }], tip: 'Підніміться на носки якомога вище, затримайтесь і опустіть п’яти нижче.' },
   seatCalf: { a: W(SEAT, { th: null, sh: null, F: [132, 187], ft: 90 }), b: W(SEAT, { th: null, sh: null, F: [132, 179], ft: 35 }), props: fSeat(92, false), eq: [{ at: 'K', t: 'pad', dy: -7 }], tip: 'Піднімайте п’яти якомога вище, коліна під валиком.' },
   crunch: { a: W(LYF, HEADHANDS), b: W(LYF, HEADHANDS, { tor: 238, hd: 228 }), tip: 'Поперек притиснутий до підлоги. Підкручуйте плечі до таза, не тягніть голову руками.' },
-  cableCrunch: { a: { x: 100, y: 140, tor: 172, hd: 174, th: 0, sh: 270, ft: 330, Hrel: [8, -14], eb: -1 }, b: { x: 100, y: 140, tor: 120, hd: 100, th: 0, sh: 270, ft: 330, Hrel: [8, -14], eb: -1 }, props: fTower(60), cable: [{ from: [60, 12] }], eq: [{ at: 'H', t: 'rope' }], tip: 'Скручуйтесь униз за рахунок преса, таз нерухомий.' },
+  cableCrunch: { a: { x: 100, y: 140, tor: 172, hd: 174, th: 0, sh: 270, ft: 330, uaR: -120, faR: 20 }, b: { x: 100, y: 140, tor: 120, hd: 110, th: 0, sh: 270, ft: 330, uaR: -120, faR: 20 }, props: fTower(60), cable: [{ from: [60, 12] }], eq: [{ at: 'H', t: 'rope' }], tip: 'Скручуйтесь униз за рахунок преса, таз нерухомий.' },
   hangLR: { a: W(HANG, { F: null, th: 2, sh: 2 }), b: W(HANG, { F: null, th: 92, sh: 92 }), noFloor: true, props: fBar(), tip: 'Піднімайте ноги без розгойдування до горизонталі або вище.' },
   lyingLR: { a: W(LYF, { F: null, th: 88, sh: 88, ft: 180, ua: 90, fa: 90 }), b: W(LYF, { F: null, th: 180, sh: 180, ft: 270, ua: 90, fa: 90 }), tip: 'Поперек притиснутий. Піднімайте прямі ноги вертикально, опускайте не торкаючись підлоги.' },
-  twist: { v: 'front', a: { x: 100, y: 180, tor: 196, hd: 196, th: 155, sh: 38, lth: 26, H: [70, 172], H2: [78, 172], eb: 1, eb2: -1 }, b: { x: 100, y: 180, tor: 164, hd: 164, th: 155, sh: 38, lth: 26, H: [130, 172], H2: [122, 172], eb: -1, eb2: 1 }, eq: [{ at: 'mid', t: 'pad', r: 8, mirror: false }], tip: 'Ноги на вазі, корпус нахилений назад. Повертайте корпус з боку в бік.' },
+  twist: { v: 'front', a: { x: 100, y: 182, tor: 194, hd: 194, th: 146, sh: 28, lth: 22, H: [72, 176], H2: [80, 176], eb: 1, eb2: -1 }, b: { x: 100, y: 182, tor: 166, hd: 166, th: 146, sh: 28, lth: 22, H: [128, 176], H2: [120, 176], eb: -1, eb2: 1 }, eq: [{ at: 'mid', t: 'pad', r: 8, mirror: false }], tip: 'Ноги на вазі, корпус нахилений назад. Повертайте корпус з боку в бік.' },
   bicycle: { a: W(LYF, HEADHANDS, { tor: 250, hd: 240, F: null, th: 150, sh: 80, th2: 100, sh2: 100 }), b: W(LYF, HEADHANDS, { tor: 250, hd: 240, F: null, th: 100, sh: 100, th2: 150, sh2: 80 }), tip: 'Тягніть лікоть до протилежного коліна, по черзі.' },
   abWheel: { a: { x: 66, y: 148, tor: 125, hd: 130, th: 352, sh: 270, ft: 0, H: [104, 180] }, b: { x: 88, y: 164, tor: 98, hd: 95, th: 300, sh: 270, ft: 0, H: [182, 176] }, eq: [{ at: 'H', t: 'wheel', dy: 4 }], tip: 'Прес напружений, поперек не прогинається. Котіть ролик уперед і повертайтесь.' },
   plank: { a: W(PLANK), b: W(PLANK), tip: 'Тримайте тіло рівною лінією, прес і сідниці напружені.' },
-  sidePlank: { a: W(PLANK, { y: 170, aL: 1, ua2: 180, fa2: 180 }), b: W(PLANK, { ua2: 180, fa2: 180 }), tip: 'Лікоть під плечем, тіло рівне, таз не провисає.' },
-  wristCurl: { a: { x: 92, y: 149, tor: 160, hd: 165, th: 90, sh: 0, ua: 10, fa: 95, hn: 25 }, b: { x: 92, y: 149, tor: 160, hd: 165, th: 90, sh: 0, ua: 10, fa: 95, hn: 140 }, props: fSeat(92, false), eq: [{ at: 'HE', t: 'ez' }], tip: 'Передпліччя на стегнах. Рухаються лише кисті.' },
+  sidePlank: { a: W(PLANK, { y: 170, aL2: 0.95, ua2: 180, fa2: 180 }), b: W(PLANK, { aL2: 0.95, ua2: 180, fa2: 180 }), tip: 'Лікоть під плечем, тіло рівне, таз не провисає.' },
+  wristCurl: { a: { x: 92, y: 149, tor: 160, hd: 165, th: 90, sh: 0, ua: 10, fa: 95, hn: 25 }, b: { x: 92, y: 149, tor: 160, hd: 165, th: 90, sh: 0, ua: 10, fa: 95, hn: 140 }, props: fSeat(92, false), eq: [{ at: 'HE', t: 'pad', r: 5 }], tip: 'Передпліччя на стегнах. Рухаються лише кисті.' },
   farmers: { a: W(ST, { F: [120, 186], F2: [80, 186], ua: 0, fa: 0 }), b: W(ST, { F: [80, 186], F2: [120, 186], ua: 0, fa: 0 }), eq: [{ at: 'H', t: 'db' }], tip: 'Тримайте важкі гантелі, плечі назад, ідіть рівним кроком.' },
   run: { a: { x: 100, y: 108, tor: 172, hd: 172, F: [126, 176], F2: [64, 170], ua: 320, fa: 30, ua2: 40, fa2: 130 }, b: { x: 100, y: 108, tor: 172, hd: 172, F: [64, 170], F2: [126, 176], ua: 40, fa: 130, ua2: 320, fa2: 30 }, tip: 'Рівний темп, корпус трохи нахилений уперед, руки працюють у такт.' },
   walk: { a: W(ST, { F: [118, 186], F2: [82, 186], ua: 345, fa: 355, ua2: 15, fa2: 30 }), b: W(ST, { F: [82, 186], F2: [118, 186], ua: 15, fa: 30, ua2: 345, fa2: 355 }), tip: 'Енергійний крок, спина рівна.' },
   bike: { a: { x: 85, y: 116, tor: 145, hd: 150, H: [136, 108], F: [106, 147], F2: [106, 183] }, b: { x: 85, y: 116, tor: 145, hd: 150, H: [136, 108], F: [106, 183], F2: [106, 147] }, props: [pl(74, 122, 96, 122, 6), pl(85, 124, 106, 165, 5), pl(106, 165, 136, 110, 5), pl(130, 106, 142, 106, 5), pl(62, FLOOR - 2, 150, FLOOR - 2, 6), pci(106, 165, 18)], tip: 'Сідло на рівні стегна, коліно злегка зігнуте внизу. Рівний темп.' },
   elliptical: { a: { x: 100, y: 96, tor: 178, F: [124, 174], F2: [78, 170], H: [120, 86], H2: [96, 96] }, b: { x: 100, y: 96, tor: 178, F: [78, 170], F2: [124, 174], H: [96, 96], H2: [120, 86] }, props: [pl(40, FLOOR - 2, 175, FLOOR - 2, 6), pl(160, FLOOR, 166, 90, 5)], cable: [{ from: [132, 178] }], tip: 'Рухайтесь плавно, працюйте і руками, і ногами.' },
-  rowing: { a: { x: 96, y: 164, tor: 140, hd: 145, F: [142, 172], H: [166, 150], ft: 160 }, b: { x: 64, y: 164, tor: 200, hd: 190, F: [142, 172], H: [90, 140], ft: 160 }, props: [pl(20, 180, 186, 180, 5), pci(176, 150, 14), pl(150, 160, 150, 180, 6)], cable: [{ from: [170, 150] }], eq: [{ at: 'hip', t: 'seat' }, { at: 'H', t: 'handle' }], tip: 'Спершу ноги, потім корпус, потім руки. Повертайтесь у зворотному порядку.' },
+  rowing: { a: { x: 88, y: 164, tor: 157, hd: 160, F: [142, 174], H: [166, 148], ftR: 100 }, b: { x: 62, y: 164, tor: 200, hd: 192, F: [140, 174], H: [92, 138], ftR: 100 }, props: [pl(20, 180, 186, 180, 5), pci(176, 150, 14), pl(150, 160, 150, 180, 6)], cable: [{ from: [170, 150] }], eq: [{ at: 'hip', t: 'seat' }, { at: 'H', t: 'handle' }], tip: 'Спершу ноги, потім корпус, потім руки. Повертайтесь у зворотному порядку.' },
   stairs: { a: { x: 100, y: 100, tor: 175, F: [116, 168], F2: [92, 182], ua: 20, fa: 90 }, b: { x: 100, y: 100, tor: 175, F: [116, 182], F2: [92, 168], ua: 20, fa: 90 }, props: [prc(70, 186, 70, 4, 1), pl(150, FLOOR, 150, 96, 5), pl(126, 96, 150, 96, 5)], eq: [{ at: 'A', t: 'handle', dy: 6 }], tip: 'Ставте на педаль всю стопу, не спирайтесь сильно на поручні.' },
   jumpRope: { v: 'front', a: W(FST, { ua: 18, fa: 50, rope: -50 }), b: W(FST, { y: 96, F: [104, 174], ua: 18, fa: 50, ft: 20, rope: 250 }), eq: [{ at: 'H', t: 'ropeArc', cx: 100, cy: -40, mirror: false }], tip: 'Стрибки на носках, кисті обертають скакалку, лікті біля тулуба.' },
   burpee: { a: W(ST), b: W(PUSHUP), tip: 'З положення стоячи — в упор лежачи, віджимання, назад і вистрибування вгору.' },
   kbSwing: { a: { x: 76, y: 114, tor: 122, hd: 128, F: [98, 186], ua: 352, fa: 345 }, b: W(ST, { ua: 90, fa: 90 }), eq: [{ at: 'H', t: 'kb' }], tip: 'Рух іде від таза: різко випрямляйтесь, гиря летить до рівня грудей.' },
-  clean: { a: { x: 76, y: 136, tor: 116, hd: 125, F: [100, 186], H: [112, 170] }, b: W(ST, { Hrel: [10, 0], eb: -1 }), eq: [{ at: 'H', t: 'bar' }], tip: 'Вибухово тягніть штангу з підлоги й підхоплюйте її на груди, лікті вперед.' },
+  clean: { a: { x: 76, y: 136, tor: 116, hd: 125, F: [100, 186], H: [112, 170] }, b: W(ST, { uaR: -85, faR: 60 }), eq: [{ at: 'H', t: 'bar' }], tip: 'Вибухово тягніть штангу з підлоги й підхоплюйте її на груди, лікті вперед.' },
   boxJump: { a: { x: 84, y: 136, tor: 140, hd: 150, F: [96, 186], ua: 300, fa: 300 }, b: { x: 146, y: 80, tor: 180, F: [148, 156], ua: 60, fa: 110 }, props: [prc(120, 160, 56, 30, 3)], tip: 'Махом рук вистрибуйте на тумбу, приземляйтесь м’яко на всю стопу.' },
 };
 
@@ -307,8 +317,8 @@ function figPattern(exId) {
   if (extra === 'tread') pat.props.unshift(prc(24, FLOOR - 4, 152, 6, 3), pl(170, FLOOR - 2, 178, 96, 5), prc(166, 88, 24, 8, 3));
   pat.tip = tip ? tip + ' ' + (base.tip || '') : base.tip;
   const front = pat.v === 'front';
-  pat.ra = fResolve(pat.a, front);
-  pat.rb = fResolve(pat.b, front);
+  pat.ra = fResolve(pat.a, front, pat.noFloor);
+  pat.rb = fResolve(pat.b, front, pat.noFloor);
   // Кадр по фігурі (обидві пози), квадратний, з полями.
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const r of [pat.ra, pat.rb]) {
@@ -316,6 +326,7 @@ function figPattern(exId) {
     for (const k of ['hip', 'neck', 'S', 'S2', 'E', 'E2', 'H', 'H2', 'P', 'P2', 'K', 'K2', 'A', 'A2', 'T', 'T2']) {
       const q = J[k]; x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
     }
+    for (const e of pat.eq || []) { const q = J[e.at]; if (!q) continue; const m = e.t === 'plat' ? 24 : e.t === 'bar' ? (e.r || 17) : 10; x0 = Math.min(x0, q[0] - m); x1 = Math.max(x1, q[0] + m); y0 = Math.min(y0, q[1] - m); y1 = Math.max(y1, q[1] + m); }
     x0 = Math.min(x0, J.head[0] - 10); x1 = Math.max(x1, J.head[0] + 10); y0 = Math.min(y0, J.head[1] - 10); y1 = Math.max(y1, J.head[1] + 10);
   }
   const pad = 12, side = Math.max(x1 - x0, y1 - y0) + pad * 2;
