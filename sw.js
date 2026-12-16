@@ -1,6 +1,6 @@
 // Офлайн-кеш застосунку. Змініть VERSION після оновлення файлів.
-const VERSION = 'trenlog-v6';
-const FILES = ['./', 'index.html', 'styles.css', 'data.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'trenlog-v7';
+const FILES = ['./', 'index.html', 'styles.css', 'data.js', 'figures.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 // cache: 'reload' — брати файли з мережі, а не зі старого кешу браузера.
 self.addEventListener('install', e => {

@@ -49,6 +49,7 @@ const I = {
   star: ic('<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>'),
   search: ic('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
   edit: ic('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+  sort: ic('<path d="M7 4v16M3.5 7.5L7 4l3.5 3.5M17 20V4M13.5 16.5L17 20l3.5-3.5"/>'),
   trophy: ic('<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20.5h7M10 17h4"/>'),
 };
 
@@ -210,7 +211,7 @@ function workoutChanges(w) {
 
 /* ================= Навігація ================= */
 const ui = { tab: 'diary', date: today(), stack: [], pickF: 'all', pickSearch: '', exF: 'all', exSearch: '', progM: 'count' };
-const SHEETS_T = ['picker', 'config', 'start', 'actions', 'customEx'];
+const SHEETS_T = ['picker', 'config', 'start', 'actions', 'customEx', 'exInfo', 'reorder'];
 const isSheet = v => SHEETS_T.includes(v.type);
 const topV = () => ui.stack[ui.stack.length - 1];
 const popWaiters = [];
@@ -340,7 +341,7 @@ function renderWorkout(v) {
   const tpl = w.templateId && getT(w.templateId);
   const live = !w.finishedAt;
   const sub = `${fmtDM(w.date)} · ${live ? `<span id="elapsed" data-start="${w.startedAt}">${fmtDur(Date.now() - w.startedAt)}</span>` : 'завершено'}`;
-  const right = `<button class="icon-btn" data-a="timerStart" aria-label="Таймер відпочинку">${I.timer}</button><button class="icon-btn" data-a="wMenu" data-id="${w.id}" aria-label="Меню">${I.more}</button>`;
+  const right = (w.items.length > 1 ? `<button class="icon-btn" data-a="reorder" data-kind="w" data-id="${w.id}" aria-label="Змінити порядок вправ">${I.sort}</button>` : '') + `<button class="icon-btn" data-a="timerStart" aria-label="Таймер відпочинку">${I.timer}</button><button class="icon-btn" data-a="wMenu" data-id="${w.id}" aria-label="Меню">${I.more}</button>`;
   let body = '';
   if (w.templateId) body += `<div class="note">${I.list}<span>За шаблоном «${esc(tpl ? tpl.name : 'видалений')}». Змінюйте вагу й повтори як завгодно — шаблон залишиться незмінним, а відмінності буде позначено.</span></div>`;
   body += w.items.map((it, idx) => itemCard('w', w, it, idx)).join('') || `<div class="empty">${I.dumb}<p>Додайте першу вправу з переліку</p></div>`;
@@ -369,7 +370,7 @@ function itemCard(kind, c, it, idx) {
       <button class="del" data-a="delSet" ${ds} data-i="${i}" aria-label="Видалити підхід">${I.x}</button></div>`).join('');
   const head = `<div class="set-row ${cls} head"><span>#</span><span>${T.wl}</span><span>${T.rl}</span>${isW ? '<span></span>' : ''}${live ? '<span>✓</span>' : ''}<span></span></div>`;
   return `<div class="card ex-card">
-    <div class="ex-head"><button class="ex-name" data-a="openEx" data-ex="${e.id}"><b>${idx + 1}. ${esc(e.name)}</b><small>${esc(e.group)}</small></button>
+    <div class="ex-head">${hasFig(e.id) ? `<button class="fthumb sm" data-a="exInfo" data-ex="${e.id}" aria-label="Як виконувати">${figSVG(e.id, 'b')}</button>` : ''}<button class="ex-name" data-a="exInfo" data-ex="${e.id}"><b>${idx + 1}. ${esc(e.name)}</b><small>${esc(e.group)}</small></button>
       <button class="icon-btn sm" data-a="itemMenu" ${ds} aria-label="Дії з вправою">${I.more}</button></div>
     ${hints.length ? `<div class="hint">${hints.join('<br>')}</div>` : ''}
     <div class="sets">${it.sets.length ? head + rows : '<p class="muted small">Немає підходів</p>'}</div>
@@ -396,7 +397,7 @@ function renderTemplates() {
       <ul class="wc-list">${p.templates.map(t => `<li><span>${esc(t.name)}</span><small>${plural(t.items.length, 'вправа', 'вправи', 'вправ')}</small></li>`).join('')}</ul>
       <button class="btn ${added ? '' : 'primary '}wide" data-a="addProgram" data-id="${p.id}">${added ? '✓ Додано · додати ще раз' : I.plus + ' Додати в мої шаблони'}</button></div>`;
   }).join('');
-  return hdr('Шаблони', { right: `<button class="icon-btn" data-a="newTpl" aria-label="Новий шаблон">${I.plus}</button>` }) + `<main class="scroll">${body}</main>`;
+  return hdr('Шаблони', { right: (db.templates.length > 1 ? `<button class="icon-btn" data-a="reorder" data-kind="tpls" data-id="" aria-label="Змінити порядок шаблонів">${I.sort}</button>` : '') + `<button class="icon-btn" data-a="newTpl" aria-label="Новий шаблон">${I.plus}</button>` }) + `<main class="scroll">${body}</main>`;
 }
 
 function renderTemplate(v) {
@@ -411,7 +412,7 @@ function renderTemplate(v) {
     body += `<div class="sec-title">Виконання за цим шаблоном</div>`;
     body += runs.map(w => { const ch = workoutChanges(w); return `<div class="card hrow" role="button" tabindex="0" data-a="openW" data-id="${w.id}"><b>${fmtDM(w.date)}</b><span>${ch.length ? esc(ch.join('; ')) : 'як у шаблоні'}</span></div>`; }).join('');
   }
-  return hdr('Шаблон', { back: true, right: `<button class="icon-btn" data-a="tplMenu" data-id="${t.id}" aria-label="Ще">${I.more}</button>` }) + `<main class="scroll">${body}</main>`;
+  return hdr('Шаблон', { back: true, right: (t.items.length > 1 ? `<button class="icon-btn" data-a="reorder" data-kind="t" data-id="${t.id}" aria-label="Змінити порядок вправ">${I.sort}</button>` : '') + `<button class="icon-btn" data-a="tplMenu" data-id="${t.id}" aria-label="Ще">${I.more}</button>` }) + `<main class="scroll">${body}</main>`;
 }
 
 /* ---------- Вправи ---------- */
@@ -430,7 +431,7 @@ function chipsHtml(action, cur) {
 }
 function exRow(e, lm, action) {
   const lp = lm[e.id];
-  return `<div class="ex-row"><button class="ex-main" data-a="${action}" data-ex="${e.id}"><b>${esc(e.name)}</b><small>${esc(e.group)}${e.custom ? ' · своя' : ''}${lp ? ' · ' + fmtDM(lp.date) + ': ' + esc(setsSummary(lp.sets, e.type)) : ''}</small></button><button class="star${db.favorites.includes(e.id) ? ' on' : ''}" data-a="star" data-ex="${e.id}" aria-label="Улюблена" aria-pressed="${db.favorites.includes(e.id)}">${I.star}</button></div>`;
+  return `<div class="ex-row">${hasFig(e.id) ? `<button class="fthumb" data-a="exInfo" data-ex="${e.id}" aria-label="Як виконувати">${figSVG(e.id, 'b')}</button>` : '<span class="fthumb empty"></span>'}<button class="ex-main" data-a="${action}" data-ex="${e.id}"><b>${esc(e.name)}</b><small>${esc(e.group)}${e.custom ? ' · своя' : ''}${lp ? ' · ' + fmtDM(lp.date) + ': ' + esc(setsSummary(lp.sets, e.type)) : ''}</small></button><button class="star${db.favorites.includes(e.id) ? ' on' : ''}" data-a="star" data-ex="${e.id}" aria-label="Улюблена" aria-pressed="${db.favorites.includes(e.id)}">${I.star}</button></div>`;
 }
 function exListHtml(q, f, action) {
   const list = filterEx(q, f), lm = lastMap();
@@ -455,7 +456,7 @@ function renderExercise(v) {
   const M = METRICS[mk];
   const fav = db.favorites.includes(e.id);
   const right = `<button class="icon-btn star${fav ? ' on' : ''}" data-a="star" data-ex="${e.id}" aria-label="Улюблена">${I.star}</button>` + (e.custom && !e.deleted ? `<button class="icon-btn" data-a="editCx" data-ex="${e.id}" aria-label="Редагувати">${I.edit}</button>` : '');
-  let body = `<div class="muted small">${esc(e.group)} · ${T.label}</div>`;
+  let body = `<div class="muted small">${esc(e.group)} · ${T.label}</div>` + figPanel(e.id, true);
   if (!hist.length) {
     body += `<div class="empty">${I.chart}<p>Ви ще не виконували цю вправу.<br>Після першого тренування тут з’являться рекорди й графік.</p></div>`;
   } else {
@@ -581,6 +582,7 @@ function renderConfig(v) {
   const e = getEx(v.exId), T = TYPES[e.type];
   const lp = lastPerf(v.exId, v.target.kind === 'w' ? v.target.id : null);
   let body = '';
+  body += figPanel(v.exId, false, true);
   if (lp) body += `<div class="hint row-between"><span>Минулого разу ${fmtDM(lp.date)}:<br><b>${esc(setsSummary(lp.sets, e.type))}</b></span><button class="btn sm" data-a="cfgUseLast">Як минулого разу</button></div>`;
   body += `<div class="seg"><button class="${v.mode === 'same' ? 'on' : ''}" data-a="cfgMode" data-m="same">Однаково для всіх</button><button class="${v.mode === 'each' ? 'on' : ''}" data-a="cfgMode" data-m="each">Кожен підхід окремо</button></div>`;
   if (v.mode === 'same') {
@@ -608,9 +610,107 @@ function renderCustomEx(v) {
     <div class="sheet-foot"><button class="btn" data-a="back">Скасувати</button><button class="btn primary" data-a="cxSave">Зберегти</button></div>`);
 }
 
+/* ---------- Ілюстрація вправи ---------- */
+function figPanel(exId, withTip = false, compact = false) {
+  if (!hasFig(exId)) return '';
+  const pat = figPattern(exId);
+  return `<div class="figpanel${compact ? ' compact' : ''}" data-ex="${exId}">
+    <div class="figpair"><figure>${figSVG(exId, 'a')}<figcaption>Початок</figcaption></figure><figure>${figSVG(exId, 'b')}<figcaption>Кінець</figcaption></figure></div>
+    <button class="btn sm fig-play" data-a="figPlay">${I.play} Показати рух</button>
+    ${withTip && pat.tip ? `<p class="fig-tip">${esc(pat.tip)}</p>` : ''}</div>`;
+}
+function toggleFigAnim(panel) {
+  if (!panel) return;
+  const pair = $('.figpair', panel), btn = $('.fig-play', panel), exId = panel.dataset.ex;
+  if (panel.classList.toggle('playing')) {
+    pair.innerHTML = `<figure class="figanim"><svg class="fig" viewBox="${figViewBox(exId)}" aria-hidden="true"></svg><figcaption>Рух</figcaption></figure>`;
+    btn.innerHTML = `${I.x} Початок і кінець`;
+    const svg = $('svg', pair), cap = $('figcaption', pair);
+    const t0 = performance.now(), P = 3200;
+    const ease = x => 0.5 - Math.cos(Math.PI * x) / 2;
+    const frame = now => {
+      if (!panel.isConnected || !panel.classList.contains('playing')) return;
+      const k = ((now - t0) % P) / P;
+      let t, lab;
+      if (k < 0.15) { t = 0; lab = 'Початок'; }
+      else if (k < 0.5) { t = ease((k - 0.15) / 0.35); lab = 'Рух'; }
+      else if (k < 0.65) { t = 1; lab = 'Кінець'; }
+      else { t = 1 - ease((k - 0.65) / 0.35); lab = 'Повернення'; }
+      svg.innerHTML = figInner(exId, t);
+      if (cap.textContent !== lab) cap.textContent = lab;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  } else {
+    pair.innerHTML = `<figure>${figSVG(exId, 'a')}<figcaption>Початок</figcaption></figure><figure>${figSVG(exId, 'b')}<figcaption>Кінець</figcaption></figure>`;
+    btn.innerHTML = `${I.play} Показати рух`;
+  }
+}
+function renderExInfo(v) {
+  const e = getEx(v.id), T = TYPES[e.type];
+  const body = (hasFig(e.id) ? figPanel(e.id, true) : `<div class="empty small"><p>Для цієї вправи немає ілюстрації</p></div>`);
+  return sheetWrap(`<div class="sheet-head"><h2>${esc(e.name)}</h2><small>${esc(e.group)} · ${T.label}</small></div><div class="sheet-body">${body}</div>
+    <div class="sheet-foot"><button class="btn" data-a="exInfoOpen">${I.chart} Прогрес</button>${v.from ? `<button class="btn primary" data-a="exInfoAdd">${I.plus} Додати</button>` : `<button class="btn primary" data-a="back">Закрити</button>`}</div>`);
+}
+
+/* ---------- Зміна порядку ---------- */
+function reorderList(v) {
+  if (v.kind === 'tpls') return db.templates;
+  const c = cont(v.kind, v.id);
+  return c ? c.items : null;
+}
+function renderReorder(v) {
+  const list = reorderList(v) || [];
+  const rows = list.map((x, i) => {
+    const name = v.kind === 'tpls' ? x.name : getEx(x.exId).name;
+    const sub = v.kind === 'tpls' ? plural(x.items.length, 'вправа', 'вправи', 'вправ') : setsSummary(x.sets, getEx(x.exId).type, v.kind === 't');
+    return `<div class="ro-row" data-id="${x.id}"><span class="ro-handle" data-drag aria-label="Перетягнути">${I.more.replace('viewBox', 'style="transform:rotate(90deg)" viewBox')}</span>
+      <span class="ro-name"><b>${i + 1}. ${esc(name)}</b><small>${esc(sub)}</small></span>
+      <button class="ro-btn" data-a="roMove" data-i="${i}" data-d="-1" aria-label="Вгору" ${i === 0 ? 'disabled' : ''}>↑</button>
+      <button class="ro-btn" data-a="roMove" data-i="${i}" data-d="1" aria-label="Вниз" ${i === list.length - 1 ? 'disabled' : ''}>↓</button></div>`;
+  }).join('');
+  return sheetWrap(`<div class="sheet-head"><h2>${v.kind === 'tpls' ? 'Порядок шаблонів' : 'Порядок вправ'}</h2><small>Перетягніть за ⋮ або натискайте ↑↓</small></div>
+    <div class="sheet-body"><div class="ro-list">${rows}</div></div>
+    <div class="sheet-foot"><button class="btn primary" data-a="back">Готово</button></div>`, 'tall');
+}
+
+/* перетягування */
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('[data-drag]'); if (!h) return;
+  const row = h.closest('.ro-row'), listEl = row.parentElement;
+  e.preventDefault();
+  drag = { row, listEl, scroller: row.closest('.sheet-body'), id: e.pointerId };
+  row.classList.add('dragging');
+  h.setPointerCapture(e.pointerId);
+});
+document.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const y = e.clientY;
+  const sb = drag.scroller.getBoundingClientRect();
+  if (y < sb.top + 40) drag.scroller.scrollTop -= 8; else if (y > sb.bottom - 40) drag.scroller.scrollTop += 8;
+  const rows = [...drag.listEl.children].filter(r => r !== drag.row);
+  const before = rows.find(r => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
+  if (before) { if (drag.row.nextElementSibling !== before) drag.listEl.insertBefore(drag.row, before); }
+  else if (drag.listEl.lastElementChild !== drag.row) drag.listEl.appendChild(drag.row);
+});
+const endDrag = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const order = [...drag.listEl.children].map(r => r.dataset.id);
+  drag.row.classList.remove('dragging');
+  drag = null;
+  const list = reorderList(topV()); if (!list) return;
+  const byId = Object.fromEntries(list.map(x => [x.id, x]));
+  const sorted = order.map(id => byId[id]).filter(Boolean);
+  if (sorted.length === list.length) { list.splice(0, list.length, ...sorted); save(); }
+  render();
+};
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+
 const TABS = { diary: renderDiary, templates: renderTemplates, exercises: renderExercises, progress: renderProgress };
 const PAGES = { workout: renderWorkout, template: renderTemplate, exercise: renderExercise, settings: renderSettings };
-const SHEETS = { start: renderStart, picker: renderPicker, config: renderConfig, actions: renderActions, customEx: renderCustomEx };
+const SHEETS = { start: renderStart, picker: renderPicker, config: renderConfig, actions: renderActions, customEx: renderCustomEx, exInfo: renderExInfo, reorder: renderReorder };
 
 /* ================= Графіки ================= */
 function niceTicks(lo, hi, count, minStep = 0) {
@@ -855,6 +955,8 @@ const A = {
     const mv = d => () => { const [x] = c.items.splice(idx, 1); c.items.splice(idx + d, 0, x); save(); render(); };
     push({ type: 'actions', title: e.name, items: [
       { label: 'Налаштувати підходи', replace: () => makeConfig({ kind, id }, it.exId, it.id) },
+      c.items.length > 1 && { label: 'Змінити порядок вправ', hint: 'Перетягніть вправи або стрілками ↑↓', replace: () => ({ type: 'reorder', kind, id }) },
+      { label: 'Як виконувати', replace: () => ({ type: 'exInfo', id: e.id }) },
       idx > 0 && { label: 'Перемістити вгору', run: mv(-1) },
       idx < c.items.length - 1 && { label: 'Перемістити вниз', run: mv(1) },
       { label: 'Замінити вправу', hint: 'Підходи залишаться', replace: () => { ui.pickSearch = ''; return { type: 'picker', target: { kind, id }, replaceItem: it.id }; } },
@@ -933,6 +1035,12 @@ const A = {
     addProgramTemplates(p);
     save(); render(); toast(`Додано шаблонів: ${p.templates.length}`);
   },
+  exInfo: el => { const t = topV(); push({ type: 'exInfo', id: el.dataset.ex, from: t && t.type === 'picker' && !t.replaceItem ? t.target : null }); },
+  exInfoAdd: () => { const v = topV(); replaceTop(makeConfig(v.from, v.id, null)); },
+  exInfoOpen: () => replaceTop({ type: 'exercise', id: topV().id }),
+  figPlay: el => toggleFigAnim(el.closest('.figpanel')),
+  reorder: el => push({ type: 'reorder', kind: el.dataset.kind, id: el.dataset.id }),
+  roMove: el => { const list = reorderList(topV()); if (!list) return; const i = +el.dataset.i, j = i + +el.dataset.d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; save(); render(); },
   progM: el => { ui.progM = el.dataset.k; render(); },
   setRest: el => { db.settings.rest = clamp(db.settings.rest + +el.dataset.d, 0, 600); save(); render(); },
   setStep: el => { db.settings.step = +el.dataset.v; save(); render(); },

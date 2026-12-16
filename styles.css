@@ -280,3 +280,48 @@ body.with-tabs #timerbar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
 .prog > b { display: block; font-size: 17px; }
 .prog p { margin: 4px 0 8px; }
+
+/* ---------- ілюстрації вправ ---------- */
+.fig { display: block; width: 100%; height: auto; }
+.fig .floor { stroke: var(--line); stroke-width: 2; }
+.fig .prop { stroke: var(--muted); opacity: .45; fill: none; stroke-linecap: round; }
+.fig .prop.fill { fill: var(--muted); stroke: none; opacity: .3; }
+.fig circle.prop:not(.fill) { stroke-width: 3; }
+.fig .cable { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 2; fill: none; }
+.fig .pulley { fill: var(--surface); stroke: var(--muted); stroke-width: 2; }
+.fig .lb { fill: none; stroke: var(--text); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.fig .lb.far { stroke: var(--muted); opacity: .6; }
+.fig .trunk { stroke: var(--text); stroke-width: 12; stroke-linecap: round; fill: none; }
+.fig .headc { fill: var(--text); }
+.fig .eq-ring { fill: none; stroke: var(--accent); stroke-width: 4; }
+.fig .eq-fill { fill: var(--accent); }
+.fig .eq-line { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; }
+.fig .eq-line.wide { stroke-width: 6; }
+.fig .eq-line.thin { stroke-width: 2; }
+.fig .pad { fill: var(--muted); opacity: .55; }
+.fig .lb-out { fill: none; stroke: var(--surface); stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+
+/* мініатюри та панель ілюстрації */
+.fthumb { width: 60px; height: 60px; flex: none; border-radius: 10px; background: var(--surface2); padding: 2px; margin-right: 8px; overflow: hidden; }
+.fthumb.empty { background: transparent; }
+.fthumb .fig .lb-out, .figpanel .fig .lb-out { stroke: var(--surface2); }
+.fthumb .fig .pulley, .figpanel .fig .pulley { fill: var(--surface2); }
+.fthumb.sm { width: 56px; height: 56px; margin-right: 8px; }
+.figpanel { background: var(--surface2); border-radius: 14px; padding: 8px; margin: 10px 0; text-align: center; }
+.figpair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.figpair figure { margin: 0; }
+.figpair figcaption { font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.figpair .figanim { grid-column: 1 / -1; max-width: 280px; margin: 0 auto; width: 100%; }
+.figpanel.compact .figpair figure { max-width: 150px; margin: 0 auto; width: 100%; }
+.fig-play { margin-top: 6px; }
+.fig-tip { text-align: left; font-size: 13.5px; margin: 10px 4px 2px; color: var(--text); }
+.ex-head { align-items: center; }
+
+/* зміна порядку */
+.ro-row { display: flex; align-items: center; gap: 8px; padding: 8px 6px; border-radius: 12px; background: var(--surface2); margin-bottom: 6px; user-select: none; }
+.ro-row.dragging { outline: 2px solid var(--accent); background: var(--accent-soft); box-shadow: var(--shadow); }
+.ro-handle { width: 36px; height: 40px; display: grid; place-items: center; color: var(--muted); touch-action: none; cursor: grab; flex: none; }
+.ro-name { flex: 1; min-width: 0; }
+.ro-name b, .ro-name small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ro-name small { color: var(--muted); font-size: 12.5px; }
+.ro-btn { width: 38px; height: 38px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 18px; font-weight: 700; flex: none; }
