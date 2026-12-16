@@ -133,3 +133,60 @@ const EXERCISE_DATA = [
   ['power-clean', 'Взяття штанги на груди', 'Все тіло', 'w'],
   ['box-jump', 'Стрибки на тумбу', 'Все тіло', 'b'],
 ];
+
+/* Готові програми. Вправа: [id, підходи, повтори (або секунди / хвилини), вага].
+   Вага 0 у вправах з обтяженням означає «взяти вагу з минулого тренування». */
+const PROGRAMS = [
+  {
+    id: 'fullbody-3',
+    name: 'Full Body · 3 дні з акцентами',
+    desc: 'Щодня тренується все тіло, але кожен день має свій акцент. Перші 2 вправи важкі, на них іде головне зусилля. Решта легші: вони дають тілу кров і розминку. В кінці щоразу прес.',
+    templates: [
+      {
+        name: 'ПН · Груди + ноги',
+        items: [
+          ['squat', 4, 8],
+          ['bench-press', 4, 8],
+          ['incline-db-bench', 3, 10],
+          ['rdl', 3, 10],
+          ['lat-pulldown', 3, 10],
+          ['lateral-raise', 2, 15],
+          ['leg-extension', 2, 15],
+          ['hanging-leg-raise', 3, 12],
+          ['plank', 3, 45],
+        ],
+      },
+      {
+        name: 'СР · Плечі + руки',
+        items: [
+          ['ohp', 4, 8],
+          ['close-grip-bench', 3, 8],
+          ['barbell-curl', 3, 10],
+          ['lateral-raise', 4, 15],
+          ['face-pull', 3, 15],
+          ['rope-pushdown', 3, 12],
+          ['hammer-curl', 3, 12],
+          ['pullups', 3, 8],
+          ['leg-press', 3, 12],
+          ['cable-crunch', 3, 15],
+          ['side-plank', 2, 30],
+        ],
+      },
+      {
+        name: 'ПТ · Спина + сідниці',
+        items: [
+          ['deadlift', 4, 5],
+          ['barbell-row', 4, 8],
+          ['hip-thrust', 3, 10],
+          ['seated-row', 3, 10],
+          ['bulgarian-split', 3, 10],
+          ['db-bench', 3, 10],
+          ['leg-curl', 3, 12],
+          ['db-shoulder-press', 2, 12],
+          ['ab-wheel', 3, 10],
+          ['bicycle-crunch', 3, 20],
+        ],
+      },
+    ],
+  },
+];

@@ -101,7 +101,7 @@ function setStr(s, type) {
   if (type === 'b') return (s.w ? '+' + fmtN(s.w) + '×' : '') + fmtN(s.r);
   return fmtN(s.w) + '×' + fmtN(s.r);
 }
-function setsSummary(sets, type) {
+function setsSummary(sets, type, tpl = false) {
   if (!sets || !sets.length) return 'без підходів';
   const a = sets[0];
   const same = sets.every(s => s.w === a.w && s.r === a.r);
@@ -109,12 +109,12 @@ function setsSummary(sets, type) {
     const n = sets.length;
     if (type === 'c') return (n > 1 ? n + ' × ' : '') + setStr(a, type);
     const reps = fmtN(a.r) + (type === 't' ? ' с' : '');
-    const wt = type === 'w' ? ` · ${fmtN(a.w)} кг` : a.w ? ` · +${fmtN(a.w)} кг` : '';
+    const wt = type === 'w' ? (a.w || !tpl ? ` · ${fmtN(a.w)} кг` : ' · вага з мин. разу') : a.w ? ` · +${fmtN(a.w)} кг` : '';
     return `${n} × ${reps}${wt}`;
   }
   if (type !== 'c' && sets.every(s => s.w === a.w)) {
     const reps = sets.map(s => fmtN(s.r) + (type === 't' ? 'с' : '')).join(', ');
-    if (type === 'w') return `${fmtN(a.w)} кг: ${reps}`;
+    if (type === 'w') return a.w || !tpl ? `${fmtN(a.w)} кг: ${reps}` : `${reps} · вага з мин. разу`;
     return a.w ? `+${fmtN(a.w)} кг: ${reps}` : reps;
   }
   return sets.map(s => setStr(s, type)).join(', ');
@@ -183,7 +183,7 @@ function diffHtml(it, i, type) {
   if (!s) return '';
   if (!t) return '<span class="bdg new">новий</span>';
   const T = TYPES[type], out = [];
-  if (s.w !== t.w) out.push(`<span class="bdg ${s.w > t.w ? 'up' : 'dn'}">${signed(s.w - t.w)}${T.ws}</span>`);
+  if (s.w !== t.w && !(type === 'w' && !t.w)) out.push(`<span class="bdg ${s.w > t.w ? 'up' : 'dn'}">${signed(s.w - t.w)}${T.ws}</span>`);
   if (s.r !== t.r) out.push(`<span class="bdg ${s.r > t.r ? 'up' : 'dn'}">${signed(s.r - t.r)}${T.rs}</span>`);
   return out.join('');
 }
@@ -192,7 +192,7 @@ function changeSummary(it, type) {
   const T = TYPES[type], parts = [];
   const n = Math.min(it.sets.length, it.tplSets.length);
   const dw = [], dr = [];
-  for (let i = 0; i < n; i++) { dw.push(r2(it.sets[i].w - it.tplSets[i].w)); dr.push(r2(it.sets[i].r - it.tplSets[i].r)); }
+  for (let i = 0; i < n; i++) { dw.push(type === 'w' && !it.tplSets[i].w ? 0 : r2(it.sets[i].w - it.tplSets[i].w)); dr.push(r2(it.sets[i].r - it.tplSets[i].r)); }
   const fmtArr = (arr, unit) => arr.every(x => x === arr[0]) ? `${signed(arr[0])} ${unit}` : arr.map((x, i) => x ? `${i + 1}-й підх. ${signed(x)} ${unit}` : '').filter(Boolean).join(', ');
   if (dw.some(x => x)) parts.push(fmtArr(dw, T.ws));
   if (dr.some(x => x)) parts.push(fmtArr(dr, T.rl));
@@ -355,7 +355,8 @@ function itemCard(kind, c, it, idx) {
   const lp = lastPerf(it.exId, isW ? c.id : null);
   const hints = [];
   if (lp) hints.push(`Минулого разу ${fmtDM(lp.date)}: <b>${esc(setsSummary(lp.sets, e.type))}</b>`);
-  if (isW && it.tplSets) hints.push(`Шаблон: ${esc(setsSummary(it.tplSets, e.type))}`);
+  if (isW && it.tplSets) hints.push(`Шаблон: ${esc(setsSummary(it.tplSets, e.type, true))}`);
+  if (!isW && e.type === 'w' && it.sets.some(s => !s.w)) hints.push('Вага 0 — при старті підставиться вага з минулого тренування');
   if (isW && c.templateId && !it.tplSets) hints.push('Додано (немає в шаблоні)');
   const cls = live ? 'live' : (isW ? 'fin' : 'tpl');
   const ds = `data-kind="${kind}" data-id="${c.id}" data-item="${it.id}"`;
@@ -385,10 +386,16 @@ function renderTemplates() {
   } else {
     body = db.templates.map(t => `<div class="card tcard">
       <div class="tc-head" role="button" tabindex="0" data-a="openTpl" data-id="${t.id}"><b>${esc(t.name)}</b><small>${plural(t.items.length, 'вправа', 'вправи', 'вправ')} · ${runs[t.id] ? 'останнє ' + fmtDM(runs[t.id]) : 'ще не виконувався'}</small></div>
-      ${t.items.length ? `<ul class="wc-list">${t.items.map(i => { const e = getEx(i.exId); return `<li><span>${esc(e.name)}</span><small>${esc(setsSummary(i.sets, e.type))}</small></li>`; }).join('')}</ul>` : ''}
+      ${t.items.length ? `<ul class="wc-list">${t.items.map(i => { const e = getEx(i.exId); return `<li><span>${esc(e.name)}</span><small>${esc(setsSummary(i.sets, e.type, true))}</small></li>`; }).join('')}</ul>` : ''}
       <div class="tc-actions"><button class="btn primary sm" data-a="tplStart" data-id="${t.id}">${I.play} Почати</button><button class="btn sm" data-a="openTpl" data-id="${t.id}">${I.edit} Редагувати</button><button class="icon-btn sm" data-a="tplMenu" data-id="${t.id}" aria-label="Ще">${I.more}</button></div></div>`).join('');
   }
   body += `<button class="btn big" data-a="newTpl">${I.plus} Новий шаблон</button>`;
+  body += `<div class="sec-title">Готові програми</div>` + PROGRAMS.map(p => {
+    const added = db.templates.some(t => t.programId === p.id);
+    return `<div class="card prog"><b>${esc(p.name)}</b><p class="muted small">${esc(p.desc)}</p>
+      <ul class="wc-list">${p.templates.map(t => `<li><span>${esc(t.name)}</span><small>${plural(t.items.length, 'вправа', 'вправи', 'вправ')}</small></li>`).join('')}</ul>
+      <button class="btn ${added ? '' : 'primary '}wide" data-a="addProgram" data-id="${p.id}">${added ? '✓ Додано · додати ще раз' : I.plus + ' Додати в мої шаблони'}</button></div>`;
+  }).join('');
   return hdr('Шаблони', { right: `<button class="icon-btn" data-a="newTpl" aria-label="Новий шаблон">${I.plus}</button>` }) + `<main class="scroll">${body}</main>`;
 }
 
@@ -693,7 +700,11 @@ function createWorkout(tplId, date) {
   const t = tplId ? getT(tplId) : null;
   const w = {
     id: uid(), date, name: t ? t.name : 'Тренування', templateId: t ? t.id : null, startedAt: Date.now(), finishedAt: null,
-    items: t ? t.items.map(i => ({ id: uid(), exId: i.exId, tplSets: i.sets.map(s => ({ w: s.w, r: s.r })), sets: i.sets.map(s => ({ w: s.w, r: s.r, done: false })) })) : [],
+    items: t ? t.items.map(i => {
+      const lp = getEx(i.exId).type === 'w' && i.sets.some(s => !s.w) ? lastPerf(i.exId) : null;
+      const lw = k => lp ? (lp.sets[k] || lp.sets[lp.sets.length - 1]).w : 0;
+      return { id: uid(), exId: i.exId, tplSets: i.sets.map(s => ({ w: s.w, r: s.r })), sets: i.sets.map((s, k) => ({ w: s.w || lw(k), r: s.r, done: false })) };
+    }) : [],
     tplExIds: t ? t.items.map(i => i.exId) : null,
   };
   db.workouts.push(w); save();
@@ -897,6 +908,12 @@ const A = {
         if (topV() && topV().type === 'template' && topV().id === t.id) await goBack(); else render();
       } },
     ] });
+  },
+  addProgram: async el => {
+    const p = PROGRAMS.find(x => x.id === el.dataset.id); if (!p) return;
+    if (db.templates.some(t => t.programId === p.id) && !await confirmDlg('Додати ще раз?', 'Шаблони цієї програми вже є у вас. Додати ще одну копію?', 'Додати')) return;
+    for (const pt of p.templates) db.templates.push({ id: uid(), programId: p.id, name: pt.name, items: pt.items.map(([exId, n, r, w = 0]) => ({ id: uid(), exId, sets: Array.from({ length: n }, () => ({ w, r })) })) });
+    save(); render(); toast(`Додано шаблонів: ${p.templates.length}`);
   },
   progM: el => { ui.progM = el.dataset.k; render(); },
   setRest: el => { db.settings.rest = clamp(db.settings.rest + +el.dataset.d, 0, 600); save(); render(); },
